@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetLab-IA · Painel NOC/SOC</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topo">
+  <div class="marca">
+    <span class="logo">◈</span>
+    <div>
+      <h1>NetLab-IA</h1>
+      <p id="descricao-topo">Carregando rede emulada…</p>
+    </div>
+  </div>
+  <div class="controles">
+    <div class="grupo">
+      <span class="rotulo">Controlador</span>
+      <div class="segmentado" id="modos">
+        <button data-modo="estatico">Estático</button>
+        <button data-modo="reativo">Reativo (OSPF)</button>
+        <button data-modo="ia">IA + escudo</button>
+      </div>
+    </div>
+    <div class="grupo">
+      <span class="rotulo">Carga de fundo <b id="carga-valor">100%</b></span>
+      <input type="range" id="carga" min="0.3" max="2" step="0.1" value="1">
+    </div>
+    <span class="pilula" id="status">iniciando…</span>
+  </div>
+</header>
+
+<section class="kpis" id="kpis">
+  <div class="kpi"><span>SLA violado (modo atual)</span><b id="k-sla">—</b><small id="k-sla-sub">% dos segundos com sonda sem resposta ou lenta</small></div>
+  <div class="kpi"><span>RTT médio das sondas</span><b id="k-rtt">—</b><small id="k-rtt-sub">limite SLA —</small></div>
+  <div class="kpi"><span>Alertas ativos</span><b id="k-alertas">0</b><small id="k-alertas-sub">—</small></div>
+  <div class="kpi"><span>Precisão da detecção</span><b id="k-precisao">—</b><small id="k-precisao-sub">VP / (VP+FP)</small></div>
+  <div class="kpi"><span>Recall (incidentes detectados)</span><b id="k-recall">—</b><small id="k-recall-sub">—</small></div>
+  <div class="kpi"><span>Tempo médio até detectar</span><b id="k-mttd">—</b><small>MTTD, verdade-terreno</small></div>
+  <div class="kpi"><span>Previsão 10 s (erro médio)</span><b id="k-prev">—</b><small id="k-prev-sub">Holt vs ingênuo</small></div>
+</section>
+
+<main class="grade">
+  <section class="painel mapa">
+    <div class="painel-cab">
+      <h2>Topologia emulada (Mininet + Open vSwitch)</h2>
+      <div class="legenda">
+        <span><i class="c-verde"></i>&lt;60%</span><span><i class="c-amarelo"></i>60–85%</span>
+        <span><i class="c-laranja"></i>85–95%</span><span><i class="c-vermelho"></i>≥95%</span>
+        <span><i class="c-cinza"></i>caído</span><span><i class="c-ciano"></i>caminho selecionado</span>
+      </div>
+    </div>
+    <div id="cy"></div>
+    <div id="detalhe" class="detalhe">Clique num <b>enlace</b> para ver o gráfico e usá-lo como alvo, ou num <b>host</b> para ver os caminhos do tráfego dele.</div>
+  </section>
+
+  <aside class="lateral">
+    <section class="painel">
+      <div class="painel-cab"><h2>Injetar incidente</h2></div>
+      <div class="form-cenario">
+        <select id="cen-tipo">
+          <option value="falha_enlace">Falha de enlace (fibra rompida)</option>
+          <option value="degradacao">Degradação gradual (SFP/óptica)</option>
+          <option value="congestionamento">Congestionamento (pico de demanda)</option>
+          <option value="ddos">DDoS SYN flood (bots)</option>
+          <option value="varredura">Varredura de portas</option>
+        </select>
+        <select id="cen-alvo"></select>
+        <button id="cen-iniciar" class="primario">Injetar</button>
+      </div>
+      <ul id="incidentes" class="lista"></ul>
+      <button id="cen-encerrar-todos" class="fantasma">Encerrar todos os incidentes</button>
+    </section>
+
+    <section class="painel">
+      <div class="painel-cab"><h2>Alertas da IA</h2><button id="reaprender" class="mini" title="Descarta a linha de base e reaprende o normal">reaprender normal</button></div>
+      <div id="pendentes"></div>
+      <ul id="alertas" class="lista"></ul>
+    </section>
+
+    <section class="painel">
+      <div class="painel-cab"><h2>Decisões do controlador</h2><span class="mini-info" id="escudo-info"></span></div>
+      <ul id="acoes" class="lista acoes"></ul>
+    </section>
+  </aside>
+
+  <section class="painel grafico">
+    <div class="painel-cab"><h2 id="graf-enlace-titulo">Utilização do enlace — selecione um enlace</h2></div>
+    <div class="canvas-box"><canvas id="graf-enlace"></canvas></div>
+  </section>
+
+  <section class="painel grafico">
+    <div class="painel-cab"><h2 id="graf-sonda-titulo">Sondas de latência (SLA)</h2></div>
+    <div class="tabela-box"><table id="tab-sondas"><thead><tr><th>Sonda</th><th>RTT</th><th>Perda</th><th>Caminho</th><th>SLA</th></tr></thead><tbody></tbody></table></div>
+    <div class="canvas-box baixo"><canvas id="graf-sonda"></canvas></div>
+  </section>
+
+  <section class="painel">
+    <div class="painel-cab"><h2>Comparativo de SLA por modo de controle</h2><button id="zerar-sla" class="mini" title="Zera os contadores para medir só a janela do experimento">zerar comparativo</button></div>
+    <div class="tabela-box"><table id="tab-sla"><thead><tr><th>Modo</th><th>Tempo</th><th>SLA violado</th><th>RTT médio</th><th>Perda média</th></tr></thead><tbody></tbody></table></div>
+    <p class="nota">SLA violado = % dos segundos em que alguma sonda ficou sem resposta ou acima do RTT limite. Zere, rode o mesmo incidente pelo mesmo tempo em cada modo e compare: o tempo só conta enquanto o modo está ativo.</p>
+  </section>
+
+  <section class="painel">
+    <div class="painel-cab"><h2>Avaliação com verdade-terreno</h2></div>
+    <div class="tabela-box"><table id="tab-aval"><thead><tr><th>#</th><th>Incidente</th><th>Alvo</th><th>Detectado</th><th>MTTD</th><th>Alertas</th></tr></thead><tbody></tbody></table></div>
+    <p class="nota" id="aval-nota"></p>
+  </section>
+
+  <section class="painel eventos-painel">
+    <div class="painel-cab"><h2>Linha do tempo</h2></div>
+    <ul id="eventos" class="lista eventos"></ul>
+  </section>
+</main>
+
+<script src="{{ url_for('static', filename='vendor/cytoscape.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

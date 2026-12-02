@@ -1,0 +1,11 @@
+[project]
+name = "netlab-ia"
+version = "0.1.0"
+description = "Laboratório de redes emuladas (Mininet + Open vSwitch) com IA aplicada e painel web Flask"
+requires-python = ">=3.10"
+dependencies = ["mininet", "flask>=3", "networkx>=3", "numpy", "scikit-learn"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = ["root: precisa de root e cria uma rede Mininet real"]
